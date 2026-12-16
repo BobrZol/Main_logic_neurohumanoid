@@ -1,0 +1,3 @@
+[submodule "external/neurohumanoid_ROS"]
+	path = external/neurohumanoid_ROS
+	url = https://github.com/AlexArutiunian/neurohumanoid_ROS.git
