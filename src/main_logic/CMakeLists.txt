@@ -1,0 +1,8 @@
+cmake_minimum_required(VERSION 3.16)
+project(main_logic)
+find_package(ament_cmake REQUIRED)
+find_package(g1_interfaces REQUIRED)
+foreach(node main_logic)
+  install(PROGRAMS scripts/${node}.py DESTINATION lib/${PROJECT_NAME} RENAME ${node})
+endforeach()
+ament_package()
