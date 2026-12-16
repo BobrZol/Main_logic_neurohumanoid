@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="680" viewBox="0 0 1120 680">
+<title>Обмен сообщениями между пятью нодами ROS 2</title>
+<defs>
+ <marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto-start-reverse"><path d="M0 0L8 4L0 8Z" fill="#36506b"/></marker>
+ <style>
+ text{font:16px 'DejaVu Sans',sans-serif;text-anchor:middle;fill:#19344b}
+ .title{font-size:27px;font-weight:bold;text-anchor:start}
+ .box{fill:#e6f1fb;stroke:#578ab8;stroke-width:1.6}
+ .node{font-weight:bold;font-size:20px}
+ ellipse{fill:#e7f7f0;stroke:#27856d;stroke-width:1.6}
+ .line,.both,.mock{fill:none;stroke:#36506b;stroke-width:2;marker-end:url(#arrow)}
+ .both{marker-start:url(#arrow)}
+ .mock{stroke-dasharray:5 5}
+ .small{font-size:14px}
+ </style>
+</defs>
+<rect width="1120" height="680" fill="#fff"/>
+<text class="title" x="32" y="48">01   Как связаны ноды ROS 2</text>
+<text x="789" y="46">Прямоугольник — нода    ·    Овал — топик</text>
+<rect class="box" x="32" y="92" width="200" height="90" rx="9"/>
+<text class="node" x="132" y="129">Mock Duplex</text><text x="132" y="157">Пульт</text>
+<ellipse cx="406" cy="137" rx="137" ry="42"/>
+<text class="small" x="406" y="133">duplex/command_received</text><text class="small" x="406" y="154">duplex/error</text>
+<path class="line" d="M232 137H268"/><path class="line" d="M543 137H582"/>
+<rect x="584" y="92" width="196" height="90" rx="9" fill="#193d61"/>
+<text class="node" x="682" y="129" style="fill:white">MainLogic</text><text x="682" y="157" style="fill:white">Выбор действия</text>
+<path class="line" d="M780 137H842"/>
+<ellipse cx="963" cy="137" rx="119" ry="36" style="fill:#fff1e6;stroke:#d27534"/>
+<text x="963" y="143">main/refusal</text>
+<path class="both" d="M611 185V219H405V337"/>
+<text x="506" y="249">Action · ExecuteMotion</text><text class="small" x="511" y="273" style="font-size:13px">/arm_control/execute_motion</text>
+<path class="both" d="M752 185V219H797V337"/>
+<text x="698" y="249">Service · loco/track</text><text class="small" x="702" y="273">Пуск, стоп, итог</text>
+<path class="line" d="M925 339V306"/><ellipse cx="925" cy="270" rx="104" ry="35"/>
+<text class="small" x="925" y="266">loco/status</text><text class="small" x="925" y="284">loco/error</text>
+<path class="line" d="M925 235V200H771V184"/>
+<rect class="box" x="270" y="340" width="270" height="86" rx="9"/>
+<text class="node" x="405" y="376">Mock ArmControl</text><text x="405" y="403">Жесты и рукопожатие</text>
+<rect class="box" x="722" y="340" width="295" height="86" rx="9"/>
+<text class="node" x="869" y="376">Mock LocoTracker</text><text x="869" y="403">Разворот по шагам</text>
+<rect class="box" x="513" y="550" width="240" height="80" rx="9"/>
+<text class="node" x="633" y="584">Mock CV</text><text x="633" y="609">Виртуальная камера</text>
+<path class="line" d="M513 570H405V527"/><ellipse cx="405" cy="495" rx="101" ry="31"/>
+<text x="405" y="501">cv/hand_pos</text><path class="line" d="M405 464V428"/>
+<path class="line" d="M753 570H869V533"/><ellipse cx="869" cy="495" rx="114" ry="36"/>
+<text x="869" y="491">cv/rector_pos</text><text x="869" y="512">cv/is_rector</text>
+<path class="line" d="M869 459V428"/>
+<path class="mock" d="M132 182V590H511"/>
+<text class="small" x="227" y="292">mock/scene</text><text class="small" x="227" y="315">mock/hand_extended</text>
+<text x="557" y="662" class="small">Пунктир — ввод с пульта для теста. MainLogic также слушает cv/error и arm/error.</text>
+</svg>
