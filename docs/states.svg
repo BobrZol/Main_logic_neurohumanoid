@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="680" viewBox="0 0 1120 680">
+<title>Состояния MainLogic и приоритет остановки</title>
+<defs>
+ <marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#36506b"/></marker>
+ <style>
+ text{font:16px 'DejaVu Sans',sans-serif;text-anchor:middle;fill:#19344b}
+ .title{font-size:27px;font-weight:bold;text-anchor:start}
+ .state{font-weight:bold;font-size:20px}
+ .line{fill:none;stroke:#36506b;stroke-width:2;marker-end:url(#arrow)}
+ .key{font-size:16px;fill:#186c5a;font-weight:bold}
+ .small{font-size:15px}
+ </style>
+</defs>
+<rect width="1120" height="680" fill="#fff"/>
+<text class="title" x="32" y="48">02   Машина состояний MainLogic</text>
+<text x="875" y="46">Команда с пульта → состояние</text>
+<rect x="40" y="100" width="170" height="340" rx="16" fill="#193d61"/>
+<text class="state" x="125" y="258" style="fill:white">IDLE</text><text x="125" y="288" style="fill:white">Ожидание</text>
+<g fill="#e6f1fb" stroke="#578ab8" stroke-width="1.6">
+ <rect x="387" y="100" width="220" height="68" rx="10"/>
+ <rect x="387" y="191" width="220" height="68" rx="10"/>
+ <rect x="387" y="282" width="220" height="68" rx="10"/>
+ <rect x="387" y="373" width="220" height="68" rx="10"/>
+</g>
+<path class="line" d="M210 134H384"/><path class="line" d="M210 225H384"/>
+<path class="line" d="M210 316H384"/><path class="line" d="M210 407H384"/>
+<text class="key" x="297" y="121">1 · wave</text><text class="key" x="297" y="212">2 · handshake</text>
+<text class="key" x="297" y="303">5 · turn</text><text class="key" x="297" y="394">6 · talk</text>
+<text class="state" x="497" y="141">WAVING</text><text class="state" x="497" y="232">HANDSHAKING</text>
+<text class="state" x="497" y="323">TURNING</text><text class="state" x="497" y="414">TALKING</text>
+<path class="line" d="M607 134H953"/><path class="line" d="M607 225H953"/>
+<path class="line" d="M607 316H953"/><path class="line" d="M607 407H953"/>
+<text x="780" y="122">Взмах завершён</text>
+<text x="780" y="213">3 · Рука видна → рукопожатие</text>
+<text x="780" y="250" class="small">Через 5 с без руки → отказ</text>
+<text x="780" y="304">Робот повернулся</text>
+<text x="780" y="341" class="small">Потеря цели → отказ</text>
+<text x="780" y="395">7 · end_talk → STOPPING</text>
+<text x="780" y="432" class="small">Жесты завершены без отказа</text>
+<rect x="956" y="100" width="124" height="340" rx="16" fill="#193d61"/>
+<text class="state" x="1018" y="277" style="fill:white">IDLE</text>
+<rect x="40" y="486" width="1040" height="156" rx="14" fill="#fff3e9"/>
+<text x="560" y="524" class="state">Остановка во время любого действия</text>
+<text x="177" y="571">8 · stop или ошибка</text>
+<text x="177" y="599" class="small">Причина → main/refusal</text>
+<path class="line" d="M308 579H404"/>
+<rect x="408" y="548" width="187" height="62" rx="9" fill="#ffe1c8" stroke="#d27534"/>
+<text class="state" x="502" y="586">STOPPING</text>
+<path class="line" d="M595 589H940"/>
+<text x="766" y="575">Исполнитель завершил работу</text>
+<text x="996" y="596" class="state">IDLE</text>
+</svg>
