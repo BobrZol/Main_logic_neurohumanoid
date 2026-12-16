@@ -54,14 +54,18 @@ def test_dialogue(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         node.create_subscription(String, 'main/refusal', refusals.append, 10)
         wait_for_log(logic, 'ArmControl и LocoTracker готовы')
         wait_for_log(loco, 'Цель 45°')
-        actions = dict(get_action_names_and_types(node))
-        assert actions['/arm_control/execute_motion'] == [
-            'g1_interfaces/action/ExecuteMotion'
-        ]
+        # У тестовой ноды свой граф ROS. Она может обнаружить сервер позже MainLogic.
+        action = '/arm_control/execute_motion'
+        publishers = (command, hand, error, scene)
         deadline = time.monotonic() + 15
-        while not all(p.get_subscription_count() for p in (command, hand, error, scene)):
-            assert time.monotonic() < deadline, logic.read_text() + arm.read_text()
-            time.sleep(0.1)
+        while time.monotonic() < deadline:
+            actions = dict(get_action_names_and_types(node))
+            if action in actions and all(p.get_subscription_count() for p in publishers):
+                break
+            rclpy.spin_once(node, timeout_sec=0.1)
+        else:
+            pytest.fail(f'Не все соединения ROS готовы. Действия: {actions}\n{logic.read_text()}')
+        assert actions[action] == ['g1_interfaces/action/ExecuteMotion']
 
         command.publish(String(data='wave'))
         wait_for_log(arm, 'Машу рукой')
