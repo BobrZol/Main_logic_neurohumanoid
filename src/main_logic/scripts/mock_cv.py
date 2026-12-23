@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 import rclpy
-from geometry_msgs.msg import Point
+from geometry_msgs.msg import PointStamped
+from g1_face_rec_interfaces.msg import Face, FaceArray
+from tracking import RECTOR
 from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 from std_msgs.msg import Bool, String
@@ -18,12 +20,12 @@ class MockCV(Node):
         super().__init__('mock_cv')
         self.side = 'left'
         self.visible = self.create_publisher(Bool, 'cv/is_rector', 10)
-        self.position = self.create_publisher(Point, 'cv/rector_pos', 10)
-        self.hand = self.create_publisher(Point, 'cv/hand_pos', 10)
+        self.faces = self.create_publisher(FaceArray, 'cv/faces', 1)
+        self.hand = self.create_publisher(PointStamped, 'cv/hand_pos', 10)
         self.error = self.create_publisher(String, 'cv/error', 10)
         self.create_subscription(String, 'mock/scene', self.on_scene, 10)
         self.create_subscription(Bool, 'mock/hand_extended', self.on_hand, 10)
-        self.create_timer(0.2, self.observe)
+        self.create_timer(0.1, self.observe)
 
     def on_scene(self, message: String) -> None:
         """
@@ -40,13 +42,16 @@ class MockCV(Node):
         """
         Вход: нет.
         Выход: None.
-        Публикует координаты в метрах относительно начальной позы робота.
+        Имитирует кадр FaceRec с меткой ректора и углом относительно камеры.
         """
         found = self.side != 'lost'
         self.visible.publish(Bool(data=found))
+        frame = FaceArray(width=640, height=480)
+        frame.header.stamp = self.get_clock().now().to_msg()
         if found:
-            y = 1.0 if self.side == 'left' else -1.0
-            self.position.publish(Point(x=1.0, y=y))
+            angle = 0.35 if self.side == 'left' else -0.35
+            frame.faces.append(Face(identity=RECTOR, is_known=True, azimuth_rad=angle))
+        self.faces.publish(frame)
 
     def on_hand(self, message: Bool) -> None:
         """
@@ -59,7 +64,11 @@ class MockCV(Node):
         if self.side == 'lost':
             self.error.publish(String(data='Камера не видит собеседника'))
             return
-        self.hand.publish(Point(x=0.5, y=0.1, z=1.0))
+        point = PointStamped()
+        point.header.frame_id = 'base_link'
+        point.header.stamp = self.get_clock().now().to_msg()
+        point.point.x = 0.5
+        self.hand.publish(point)
         self.get_logger().info('Вижу протянутую руку')
 
 

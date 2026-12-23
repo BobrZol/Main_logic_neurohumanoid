@@ -1,52 +1,94 @@
 #!/usr/bin/env python3
+"""Пульт использует настоящий ROS-клиент VoiceDialog вместо микрофона и сети."""
+import select
+import sys
+from time import monotonic
+
 import rclpy
+from rclpy.action import ActionClient
+from g1_interfaces.action import ExecuteMotion
+from rclpy.executors import ExternalShutdownException
 from std_msgs.msg import Bool, String
+from std_srvs.srv import Trigger
+
+from g1_voice_dialog.node import VoiceDialog
+from loco_tracker_msgs.msg import LocoStatus
+from g1_voice_dialog_interfaces.msg import DialogEvent
 
 
 def main() -> None:
     """
-    Вход: нет. Команды (str) вводятся с клавиатуры.
+    Вход: нет. Команды вводятся в терминале.
     Выход: None.
-    Имитирует команды Duplex, ошибку и сигнал зрения о протянутой руке.
+    Создаёт локальный сеанс VoiceDialog без подключения к звуку и внешним API.
     """
     rclpy.init()
-    node = rclpy.create_node('mock_duplex')
-    command = node.create_publisher(String, 'duplex/command_received', 10)
-    error = node.create_publisher(String, 'duplex/error', 10)
-    hand = node.create_publisher(Bool, 'mock/hand_extended', 10)
+    node = VoiceDialog()
+    arm = ActionClient(node, ExecuteMotion, '/arm_control/execute_motion')
     scene = node.create_publisher(String, 'mock/scene', 10)
-    events = {
-        '1': (command, String(data='wave')),
-        '2': (command, String(data='handshake')),
-        '3': (hand, Bool(data=True)),
-        '4': (error, String(data='Тестовая ошибка Duplex')),
-        '5': (command, String(data='turn')),
-        '6': (command, String(data='talk')),
-        '7': (command, String(data='end_talk')),
-        '8': (command, String(data='stop')),
-        'l': (scene, String(data='left')),
-        'r': (scene, String(data='right')),
-        'x': (scene, String(data='lost')),
+    hand = node.create_publisher(Bool, 'mock/hand_extended', 10)
+    talk = node.create_publisher(Bool, 'mock/talk', 10)
+    stop = node.create_client(Trigger, 'main_logic/stop')
+    commands = {
+        '1': ('handshake', {}),
+        '2': ('handshake', {}),
+        '5': ('start_tracking', {}),
+        's': ('stop_tracking', {}),
+        '?': ('tracking_status', {}),
     }
-    print('1 — приветствие, 2 — предложить рукопожатие, 3 — протянуть руку')
-    print('4 — ошибка Duplex, 5 — развернуться, 6 — говорить, 7 — закончить речь')
-    print('8 — остановка с отказом, q — выход')
-    print('Камера: l — слева, r — справа, x — вне кадра. После команды нажми Enter.')
+    pending = []
     try:
-        while rclpy.ok():
-            key = input('> ').strip()
-            if key == 'q':
+        deadline = monotonic() + 30
+        statuses = []
+        subscription = node.create_subscription(LocoStatus, 'loco/status', statuses.append, 1)
+        while True:
+            if (statuses and node.events.get_subscription_count() and node.logic.actions.server_is_ready()
+                    and node.logic.status.service_is_ready() and stop.service_is_ready()
+                    and arm.server_is_ready()):
                 break
-            if key not in events:
-                print('Введи 1–8, l, r, x или q')
+            if monotonic() >= deadline:
+                raise RuntimeError('Не найдены интерфейсы MainLogic')
+            rclpy.spin_once(node, timeout_sec=0.1)
+        node.destroy_subscription(subscription)
+        session = node.open_dialog()
+        while node.current is None:
+            rclpy.spin_once(node, timeout_sec=0.1)
+        print('1 — приветствие с рукопожатием, 2 — рукопожатие вперёд, 3 — только сигнал ладони, 4 — ошибка')
+        print('5 — сопровождение, s — закончить сопровождение, ? — статус')
+        print('6 / 7 — начать / завершить лёгкие жесты, 8 — прервать с отказом')
+        print('l / r / x — лицо слева / справа / потеряно, q — выход', flush=True)
+        while rclpy.ok():
+            rclpy.spin_once(node, timeout_sec=0.04)
+            for future in pending.copy():
+                if future.done():
+                    print(future.result(), flush=True)
+                    pending.remove(future)
+            notice = session.next_notice()
+            if notice:
+                print('Кекс:', notice, flush=True)
+            if not select.select([sys.stdin], [], [], 0)[0]:
                 continue
-            publisher, message = events[key]
-            if not publisher.get_subscription_count():
-                print('Нет подписчика. Проверь запуск нод и повтори команду.')
-                continue
-            publisher.publish(message)
-            print(f'{publisher.topic_name}: {message.data}')
-    except (KeyboardInterrupt, EOFError):
+            line = sys.stdin.readline()
+            key = line.strip()
+            if not line or key == 'q':
+                break
+            if key in commands:
+                if key in ('1', '2', '5'):
+                    talk.publish(Bool(data=False))
+                pending.append(session.request(*commands[key]))
+            elif key in ('l', 'r', 'x'):
+                scene.publish(String(data={'l': 'left', 'r': 'right', 'x': 'lost'}[key]))
+            elif key == '3':
+                hand.publish(Bool(data=True))
+            elif key == '4':
+                node.events.publish(DialogEvent(session_id=session.id, event=DialogEvent.ERROR,
+                                                reason='Ошибка VoiceDialog'))
+            elif key in ('6', '7'):
+                talk.publish(Bool(data=key == '6'))
+            elif key == '8':
+                stop.call_async(Trigger.Request())
+        node.close()
+    except (KeyboardInterrupt, ExternalShutdownException):
         pass
     finally:
         node.destroy_node()

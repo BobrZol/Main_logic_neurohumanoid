@@ -7,6 +7,10 @@
   <license>TODO</license>
   <buildtool_depend>ament_cmake</buildtool_depend>
   <depend>g1_interfaces</depend>
+  <depend>g1_voice_dialog_interfaces</depend>
+  <depend>g1_face_rec_interfaces</depend>
+  <depend>loco_tracker_msgs</depend>
+  <exec_depend>g1_voice_dialog</exec_depend>
   <exec_depend>rclpy</exec_depend>
   <exec_depend>std_msgs</exec_depend>
   <exec_depend>std_srvs</exec_depend>
