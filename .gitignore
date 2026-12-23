@@ -31,3 +31,4 @@ __pycache__/
 *.onnx
 *.bag
 *.sqlite3
+/runs/

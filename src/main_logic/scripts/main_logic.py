@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Координатор диалога. Все переходы выполняет один поток ROS без блокирующих ожиданий."""
+from functools import partial
 from time import monotonic
 from uuid import uuid4
 
@@ -48,6 +49,7 @@ class MainLogic(Node):
         self.target_name = ''
         self.frame = FaceArray()
         self.last_point = 0
+        self.face_count = None
         self.status = LocoStatus()
         self.status_at = float('-inf')
         self.problem = ''
@@ -61,7 +63,7 @@ class MainLogic(Node):
         self.create_subscription(LocoStatus, 'loco/status', self.loco_status, 10)
         self.create_subscription(DialogEvent, 'voice_dialog/events', self.dialog, 10)
         for topic in ('cv/error', 'loco/error', 'arm/error', 'duplex/error'):
-            self.create_subscription(String, topic, self.error, 10)
+            self.create_subscription(String, topic, partial(self.error, source=topic), 10)
         self.create_service(TrackingStatus, 'main_logic/tracking_status', self.query)
         self.create_service(Trigger, 'main_logic/stop', self.stop)
         self.create_service(Trigger, 'main_logic/confirm_motion_finished', self.confirm_motion)
@@ -117,6 +119,7 @@ class MainLogic(Node):
         """
         if self.session:
             self.notices.publish(DialogNotice(session_id=self.session, event_id=uuid4().hex, text=text))
+            self.get_logger().info(f'MainLogic → VoiceDialog | dialog_notice {text}')
 
     def refuse(self, reason: str) -> None:
         """
@@ -125,7 +128,7 @@ class MainLogic(Node):
         Записывает отказ и публикует его для диагностики.
         """
         self.problem = reason
-        self.get_logger().warning(reason)
+        self.get_logger().warning(f'MainLogic → main/refusal | {reason}')
         self.refusal.publish(String(data=reason))
 
     def dialog(self, event: DialogEvent) -> None:
@@ -134,6 +137,7 @@ class MainLogic(Node):
         Выход: None.
         Закрывает старые задачи при смене сеанса, игнорирует чужие ошибки.
         """
+        self.get_logger().info(f'VoiceDialog → MainLogic | {event.event} {event.session_id[:8]} {event.reason}')
         if not event.session_id:
             return
         if event.event == DialogEvent.STARTED and event.session_id != self.session:
@@ -142,7 +146,6 @@ class MainLogic(Node):
             self.session = event.session_id
             if not self.locked:
                 self.problem = ''
-            self.get_logger().info('Диалог начат')
         elif event.session_id == self.session:
             if event.event == DialogEvent.ENDED:
                 self.session = ''
@@ -162,6 +165,9 @@ class MainLogic(Node):
             return
         self.frame = frame
         self.last_point = timestamp
+        if len(frame.faces) != self.face_count:
+            self.face_count = len(frame.faces)
+            self.get_logger().info(f'FaceRec → MainLogic | лиц в кадре {self.face_count}')
         if self.tracking and not self.interrupted and not self.status.use_waist:
             target = direction(frame, self.target_name, self.get_clock().now().nanoseconds, self.offset)
             if target:
@@ -174,6 +180,10 @@ class MainLogic(Node):
         Сообщает о потере цели и следит за режимом управления.
         """
         old = self.status.state
+        if (self.status_at == float('-inf') or old != status.state
+                or self.status.target_visible != status.target_visible or self.status.facing != status.facing):
+            self.get_logger().info(f'LocoTracker → MainLogic | {status.state_name} '
+                                   f'visible={status.target_visible} facing={status.facing}')
         self.status = status
         self.status_at = monotonic()
         if self.tracking and old != status.state and status.state == LocoStatus.LOST:
@@ -211,6 +221,7 @@ class MainLogic(Node):
         else:
             reply.visible = direction(self.frame, '', self.get_clock().now().nanoseconds, self.offset) is not None
         reply.reason = self.problem
+        self.get_logger().info(f'VoiceDialog ↔ MainLogic | tracking_status {reply.status} visible={reply.visible}')
         return reply
 
     def stationary(self) -> bool:
@@ -231,6 +242,7 @@ class MainLogic(Node):
         res.success = bool(req.acquire and self.reservation and req.reservation_id == self.reservation
                            and self.stationary() and not self.interrupted and not self.locked)
         res.message = 'reserved' if res.success else 'Нет активного разрешения MainLogic'
+        self.get_logger().info(f'ArmControl ↔ MainLogic | reserve_arm {req.reservation_id[:8]} ok={res.success}')
         return res
 
     async def enable(self, value: bool) -> None:
@@ -241,7 +253,9 @@ class MainLogic(Node):
         """
         if not self.loco.service_is_ready():
             raise RuntimeError('Нет сервиса loco/enable')
+        self.get_logger().info(f'MainLogic → LocoTracker | loco/enable={value}')
         reply = await self.wait(self.loco.call_async(SetBool.Request(data=value)), 8.0)
+        self.get_logger().info(f'LocoTracker → MainLogic | ok={reply.success} {reply.message}')
         if not reply.success:
             raise RuntimeError(reply.message or 'Трекер отклонил запрос')
         if not value:
@@ -251,6 +265,7 @@ class MainLogic(Node):
                 if monotonic() >= deadline:
                     raise TimeoutError('Трекер не подтвердил остановку')
                 await self.pause()
+            self.get_logger().info('MainLogic | подтверждён IDLE трекера')
 
     async def disable(self) -> None:
         """
@@ -275,6 +290,7 @@ class MainLogic(Node):
         """
         self.interrupted = True
         if self.child is not None and self.child.accepted:
+            self.get_logger().info('MainLogic → ArmControl | запрос отмены')
             self.child.cancel_goal_async()
         if self.tracking and not self.busy and not self.closing:
             self.closing = True
@@ -291,12 +307,13 @@ class MainLogic(Node):
         finally:
             self.closing = False
 
-    def error(self, message: String) -> None:
+    def error(self, message: String, *, source: str = 'MainLogic') -> None:
         """
-        Вход: message (String) — ошибка исполнителя.
+        Вход: message (String) — ошибка, source (str) — источник.
         Выход: None.
         Прерывает активную работу и сообщает об отказе.
         """
+        self.get_logger().info(f'{source} | ошибка {message.data}')
         if (self.busy or self.tracking) and not self.interrupted:
             self.refuse(message.data)
             self.notify(message.data)
@@ -341,13 +358,18 @@ class MainLogic(Node):
         Выход: GoalResponse — принять или отклонить.
         Проверяет сеанс, аргументы и взаимоисключение действий.
         """
+        self.get_logger().info(f'VoiceDialog → MainLogic | {request.command} {request.session_id[:8]}')
         if self.busy or self.closing or self.locked or not self.session or self.session != request.session_id:
+            self.get_logger().info('MainLogic → VoiceDialog | REJECT — занят, заблокирован или другой сеанс')
             return GoalResponse.REJECT
         if request.command not in ('handshake', 'start_tracking', 'stop_tracking'):
+            self.get_logger().info('MainLogic → VoiceDialog | REJECT — неизвестная команда')
             return GoalResponse.REJECT
         if request.intent:
+            self.get_logger().info('MainLogic → VoiceDialog | REJECT — лишний intent')
             return GoalResponse.REJECT
         if request.target_name and request.command != 'start_tracking':
+            self.get_logger().info('MainLogic → VoiceDialog | REJECT — лишняя цель')
             return GoalResponse.REJECT
         self.busy = True
         self.interrupted = False
@@ -361,6 +383,7 @@ class MainLogic(Node):
         Передаёт прерывание дочерней цели.
         """
         self.interrupt()
+        self.get_logger().info('VoiceDialog → MainLogic | отмена принята')
         return CancelResponse.ACCEPT
 
     async def start(self, name: str) -> ExecuteRequest.Result:
@@ -386,6 +409,7 @@ class MainLogic(Node):
         self.target_name = selected.identity if selected and selected.is_known else name
         self.tracking = True
         self.points.publish(point)
+        self.get_logger().info(f'MainLogic → LocoTracker | первая цель x={point.point.x:.2f} y={point.point.y:.2f}')
         await self.enable(True)
         return ExecuteRequest.Result(status='tracking', turn_ready=True)
 
@@ -424,25 +448,31 @@ class MainLogic(Node):
             Переводит фазы рукопожатия в короткие реплики.
             """
             nonlocal returned
+            self.get_logger().info(f'ArmControl → MainLogic | {event.feedback.status}')
             if event.feedback.status == 'done':
                 returned = True
             text = PHASES.get(event.feedback.status)
             if text and parent.is_active and not self.interrupted:
+                self.get_logger().info(f'MainLogic → VoiceDialog | feedback {text}')
                 parent.publish_feedback(ExecuteRequest.Feedback(text=text))
 
+        self.get_logger().info(f'MainLogic → ArmControl | handshake {self.reservation[:8]}')
         sent = self.motion.send_goal_async(goal, feedback_callback=feedback)
         try:
             self.child = await self.wait(sent, 4)
         except TimeoutError:
             sent.add_done_callback(self.cancel_late_goal)
             raise
+        self.get_logger().info(f'ArmControl → MainLogic | accepted={self.child.accepted}')
         if not self.child.accepted:
             self.reservation = ''
             raise ValueError('Исполнитель отклонил цель')
         if self.interrupted:
+            self.get_logger().info('MainLogic → ArmControl | запрос отмены')
             self.child.cancel_goal_async()
         outcome = await self.wait(self.child.get_result_async(), 35)
         result = outcome.result
+        self.get_logger().info(f'ArmControl → MainLogic | {result.status} {result.message}')
         canceled_safely = (outcome.status == GoalStatus.STATUS_CANCELED
                            and result.status == 'canceled' and returned)
         if canceled_safely or result.status in (
@@ -467,7 +497,6 @@ class MainLogic(Node):
         """
         result = ExecuteRequest.Result(status='failed')
         command = goal.request.command
-        self.get_logger().info(command)
         try:
             if self.interrupted or self.session != goal.request.session_id:
                 raise ValueError('Сеанс закрыт')
@@ -484,6 +513,7 @@ class MainLogic(Node):
             if self.reservation:
                 self.locked = True
                 if self.child is not None and self.child.accepted:
+                    self.get_logger().info('MainLogic → ArmControl | запрос отмены')
                     self.child.cancel_goal_async()
             result.reason = str(exc)
             if not self.interrupted:
@@ -503,7 +533,8 @@ class MainLogic(Node):
         else:
             goal.succeed()
         state = 'BLOCKED' if self.locked else ('TRACKING' if self.tracking else 'IDLE')
-        self.get_logger().info(f'{result.status} → {state}')
+        self.get_logger().info(f'MainLogic → VoiceDialog | {command} {result.status} '
+                               f'{result.reason} | MainLogic={state}')
         return result
 
 
