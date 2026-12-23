@@ -22,8 +22,8 @@ check_requirement 'SDK Unitree для голоса и поворотов' python
 check_requirement 'Python для рукопожатия (HANDSHAKE_PYTHON)' "${HANDSHAKE_PYTHON:-python3}" -s -c 'import rclpy, torch, gymnasium, mujoco, cyclonedds, numpy; from g1_interfaces.action import ExecuteMotion'
 check_requirement 'Настройки Live и прокси (G1_DIALOG_ENV)' python3 -c 'from g1_voice_dialog.transport import load_settings; load_settings()'
 check_requirement 'Vosk и русская модель (G1_VOSK_MODEL)' python3 -c 'import os, vosk; from pathlib import Path; from g1_voice_dialog.voice import VOSK_MODEL; assert (Path(os.getenv("G1_VOSK_MODEL", VOSK_MODEL)).expanduser() / "am/final.mdl").is_file()'
-for tool in arecord ffmpeg; do check_requirement "$tool" command -v "$tool"; done
-check_requirement 'OpenCV, YuNet и SFace (G1_MODELS)' python3 -c 'import os; from pathlib import Path; from g1_face_rec.face_rec_node import MODELS, FaceRecConfig, FaceEngine; FaceEngine(FaceRecConfig.create(models_dir=Path(os.getenv("G1_MODELS", MODELS)).expanduser(), faces_db_path=None, auto_download=False))'
+for tool in arecord amixer ffmpeg; do check_requirement "$tool" command -v "$tool"; done
+check_requirement 'OpenCV, YuNet и SFace и загрузка базы (G1_MODELS)' python3 -c 'import os; from pathlib import Path; from g1_face_rec.face_rec_node import MODELS, FaceRecConfig, FaceEngine; FaceEngine(FaceRecConfig.create(models_dir=Path(os.getenv("G1_MODELS", MODELS)).expanduser(), faces_db_path=os.getenv("G1_FACES_DB") or None, auto_download=False))'
 check_requirement 'База лиц ректора (G1_FACES_DB)' test -s "${G1_FACES_DB:-}"
 echo "Не прошли проверку — $missing. Устройства и движение не проверялись."
 exit "$((missing != 0))"

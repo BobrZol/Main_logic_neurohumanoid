@@ -10,6 +10,13 @@
   <depend>g1_voice_dialog_interfaces</depend>
   <depend>g1_face_rec_interfaces</depend>
   <depend>loco_tracker_msgs</depend>
+  <exec_depend>ros2launch</exec_depend>
+  <exec_depend>launch_ros</exec_depend>
+  <exec_depend>launch</exec_depend>
+  <exec_depend>g1_camera_drivers</exec_depend>
+  <exec_depend>g1_face_rec</exec_depend>
+  <exec_depend>loco_tracker</exec_depend>
+  <exec_depend>handshake_node</exec_depend>
   <exec_depend>g1_voice_dialog</exec_depend>
   <exec_depend>rclpy</exec_depend>
   <exec_depend>std_msgs</exec_depend>

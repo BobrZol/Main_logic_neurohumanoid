@@ -39,6 +39,7 @@ python3 -c 'import rclpy, numpy, PIL, websocket, pytest' || {
 }
 colcon build --base-paths src --parallel-workers "${BUILD_WORKERS:-2}"
 source install/local_setup.bash
+ros2 launch main_logic lab.launch.py --show-args >/dev/null
 LIGHT_DEMO=1 python3 -m pytest -q test_scenario.py
 echo 'Сборка и тесты пройдены. Для работы в терминале выполни source env.sh'
 if $robot; then
