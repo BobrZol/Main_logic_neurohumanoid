@@ -1,5 +1,6 @@
 """Non-blocking ROS clients. All ROS operations run on the node's executor."""
 import time
+from .diagnostics import redact
 from collections import deque
 from concurrent.futures import Future
 from dataclasses import dataclass, field
@@ -25,12 +26,21 @@ class Dialogue:
         self.id = uuid4().hex
         self.node = node
         self.closed = False
+        self.secrets = ()
         self.notices = Queue(maxsize=32)
         self.seen = deque(maxlen=128)
         # Last reported state survives Live reconnects. None means never seen.
         self.rector_visible = None
         self.missing_since = None
         self.last_miss = None
+
+    def trace(self, text):
+        """
+        Вход: text (str) — событие текущего разговора.
+        Выход: None.
+        Помечает безопасное сообщение идентификатором сеанса.
+        """
+        self.node.get_logger().info(f"[VOICE {self.id[:8]}] {redact(text, self.secrets)}")
 
     def request(self, name, args):
         response = Future()
@@ -121,6 +131,7 @@ class MainLogicClient:
                     return self._finish(call, "main_logic_unavailable")
                 req = TrackingStatus.Request(session_id=session.id)
                 call.query = self.status.call_async(req)
+                session.trace("VoiceDialog → MainLogic | отправлен tracking_status")
                 call.query.add_done_callback(lambda future: self._status_done(call, future))
             else:
                 if not self.actions.server_is_ready():
@@ -131,6 +142,7 @@ class MainLogicClient:
                 )
                 sent = self.actions.send_goal_async(
                     goal, feedback_callback=lambda msg: self._feedback(call, msg.feedback.text))
+                session.trace(f"VoiceDialog → MainLogic | отправлен {name} {goal.target_name}")
                 sent.add_done_callback(lambda future: self._accepted(call, future))
         except Exception as exc:
             self._failure(call, exc)
@@ -138,6 +150,7 @@ class MainLogicClient:
     def _accepted(self, call, future):
         try:
             goal = future.result()
+            call.session.trace(f"MainLogic → VoiceDialog | accepted={goal.accepted}")
             if not goal.accepted:
                 return self._finish(call, "rejected")
             if call not in self.pending or call.session.closed:

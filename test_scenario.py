@@ -3,9 +3,13 @@ import math
 import os
 from pathlib import Path
 import subprocess
+import sys
 
 import pytest
 from g1_face_rec_interfaces.msg import Face, FaceArray
+
+# Системный pytest в Ubuntu 22.04 не поддерживает pythonpath в pytest.ini.
+sys.path.insert(0, str(Path(__file__).resolve().parent / "src" / "main_logic" / "scripts"))
 from tracking import RECTOR, direction, select_face
 
 

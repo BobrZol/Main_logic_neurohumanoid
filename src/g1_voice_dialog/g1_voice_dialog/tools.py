@@ -1,5 +1,8 @@
 """Only completed function calls from explicit Live delegations may reach ROS."""
 import json
+import os
+import time
+from .diagnostics import safe_code
 from collections import deque
 from uuid import uuid4
 
@@ -31,6 +34,7 @@ def collect_call(calls, item):
 class LiveTools:
     def __init__(self, session):
         self.session = session
+        self.pending_text = ""
         self.ended_by_user = False
         self.turns = {}
         self.responses = {}
@@ -42,6 +46,16 @@ class LiveTools:
         self.last_arm_turn = None
         self.transcript = TranscriptTurns()
         self.notice_ids = deque(maxlen=32)
+
+    def flush_text(self):
+        """
+        Вход: нет.
+        Выход: None.
+        Объединяет части распознанной фразы перед записью в журнал.
+        """
+        if self.pending_text.strip():
+            self.session.trace(f"Распознано | {self.pending_text}")
+        self.pending_text = ""
 
     def disconnect(self):
         # Keep call IDs and the same MainLogic session. Old outputs cannot be
@@ -60,11 +74,18 @@ class LiveTools:
             if key in self.notice_ids:
                 self.notice_ids.remove(key)
                 if kind == "error":
-                    print("[LIVE] Не удалось передать уведомление MainLogic.")
+                    code = safe_code((envelope.get("error") or {}).get("code"))
+                    self.session.trace(f"Live | уведомление MainLogic отклонено {code}")
                 return True
         if kind == "session.input_transcript.delta":
+            previous = self.transcript.turn
             self.transcript.input_delta(envelope, now)
+            if previous != self.transcript.turn:
+                self.flush_text()
+            if os.getenv("G1_LOG_TRANSCRIPTS") == "1":
+                self.pending_text = (self.pending_text + envelope["delta"])[-1024:]
         elif kind == "session.delegation.created":
+            self.flush_text()
             delegation = envelope["delegation"]
             if delegation["target"] == "responses":
                 self.turns.setdefault(delegation["id"], self.transcript.turn)
@@ -101,6 +122,7 @@ class LiveTools:
             suffix = " " + code if isinstance(code, str) and code in DIAGNOSTIC_CODES else ""
             if kind == "response.completed":
                 outcome = "inconsistent_status"
+            self.session.trace(f"Luna | {outcome} {safe_code(code)} — вызовы пропущены")
             print(f"[LUNA] {outcome}{suffix}, вызовы пропущены.", flush=True)
             return
         for item in response.get("output") or ():
@@ -108,6 +130,7 @@ class LiveTools:
         new_calls = {key: call for key, call in calls.items() if call and key not in self.seen}
         names = ", ".join(call["name"] if call["name"] in TOOL_NAMES else "unknown_function"
                           for call in new_calls.values())
+        self.session.trace("Luna | команды " + (names or "нет"))
         print("[LUNA] completed, новые вызовы: %s." % (names or "нет"), flush=True)
         if new_calls:
             self.seen.update(new_calls)
@@ -150,6 +173,8 @@ class LiveTools:
         return future.result()
 
     def dispatch(self, ws, stop):
+        if self.pending_text and time.monotonic() - self.transcript.last_delta_at >= 1.0:
+            self.flush_text()
         for response_id, (delegation, calls) in list(self.ready.items()):
             for item in calls.values():
                 if "result" not in item:
@@ -161,6 +186,8 @@ class LiveTools:
                         result = self._result(item, delegation)
                     if result is not None:
                         item["result"] = result
+                        name = item["name"] if item["name"] in TOOL_NAMES else "unknown_function"
+                        self.session.trace(f"Результат | {name} {result.get('status', 'unknown')}")
             if not all("result" in item for item in calls.values()):
                 continue
             for call_id, item in calls.items():

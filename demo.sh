@@ -4,7 +4,10 @@ set -e
 cd "$(dirname "$0")"
 source env.sh
 export ROS_DOMAIN_ID="${DEMO_DOMAIN:-125}" ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST
-if [[ "$ROS_DISTRO" == humble ]]; then export ROS_LOCALHOST_ONLY=1; fi
+if [[ "$ROS_DISTRO" == humble ]]; then
+    unset CYCLONEDDS_URI
+    export ROS_LOCALHOST_ONLY=1 RMW_IMPLEMENTATION=rmw_fastrtps_cpp
+fi
 bin=install/main_logic/lib/main_logic
 fake="$PWD/external/mipt-unitree-tracking/tests/fake_sdk"
 [[ -f "$fake/unitree_sdk2py/__init__.py" && -x "$bin/main_logic" ]] || {
@@ -26,9 +29,9 @@ PYTHONPATH="$fake:$PYTHONPATH" install/loco_tracker/lib/loco_tracker/loco_tracke
     --ros-args -p shadow:=true -p use_waist:=false -r loco/target:=cv/rector_pos &
 pids+=("$!")
 fallback=true
-if [[ "${LIGHT_DEMO:-0}" != 1 && -d .sim/mujoco ]]; then
+if [[ "${LIGHT_DEMO:-0}" != 1 && ( -d .sim/mujoco || -x "$PWD/local/arm-python" ) ]]; then
     fallback=false
-    PYTHONPATH="$PWD/.sim:$PYTHONPATH" HANDSHAKE_PYTHON="$(command -v python3)" \
+    PYTHONPATH="$PWD/.sim:$PYTHONPATH" HANDSHAKE_PYTHON="${HANDSHAKE_PYTHON:-$(command -v python3)}" \
         install/handshake_node/lib/handshake_node/arm_control --ros-args \
         -p dry_run:=true -p standalone:=false &
     pids+=("$!")

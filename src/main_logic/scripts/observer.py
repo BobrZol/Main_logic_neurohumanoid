@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Пассивная запись событий MainLogic из /rosout для сверки с видео."""
+"""Пассивная запись событий MainLogic и VoiceDialog из /rosout для сверки с видео."""
 from datetime import datetime
 from pathlib import Path
 from time import time_ns
@@ -41,10 +41,11 @@ def main() -> None:
                 Выход: None.
                 Сохраняет исходное время события, без задержки доставки.
                 """
-                if event.name == 'main_logic':
+                if event.name == 'main_logic' or (event.name == 'voice_dialog' and event.msg.startswith('[VOICE ')):
                     write(event.stamp.sec * 10**9 + event.stamp.nanosec, event.msg)
 
             node.create_subscription(Log, '/rosout', receive, 200)
+            path.chmod(0o600)
             write(time_ns(), f'Начало записи — {path}')
             try:
                 rclpy.spin(node)

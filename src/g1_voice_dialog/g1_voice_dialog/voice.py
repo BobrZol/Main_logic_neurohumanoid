@@ -16,6 +16,7 @@ from .echo import EchoCanceller
 from .microphone import Microphone
 from .tools import LiveTools
 from .transport import close_live, load_settings, open_live
+from .diagnostics import explain
 from .wake import calibrate, wait_wake
 
 VOSK_MODEL = Path.home() / "unitree_sdk2_python_custom/example/g1/high_level/vosk-ru"
@@ -101,9 +102,11 @@ class Conversation:
             while not self.stop.is_set():
                 ws = None
                 try:
+                    self.session.trace("Live | подключение")
                     ws = open_live(self.settings, history, self.stop)
                     if self.stop.is_set():
                         return
+                    self.session.trace("Live | session.started")
                     connected = True
                     while not self.incoming.empty():
                         self.incoming.get_nowait()
@@ -116,12 +119,15 @@ class Conversation:
                     if not connected or (exc.status_code not in (408, 425, 429)
                                          and not 500 <= exc.status_code < 600):
                         raise
+                    self.session.trace(explain(exc))
                 except (OSError, EOFError, websocket.WebSocketConnectionClosedException,
                         websocket.WebSocketTimeoutException, websocket.WebSocketProxyException,
-                        websocket.WebSocketAddressException):
+                        websocket.WebSocketAddressException) as exc:
                     if not connected:
                         raise
+                    self.session.trace(explain(exc))
                 finally:
+                    self.tools.flush_text()
                     self.online.clear()
                     if ws is not None:
                         close_live(ws)
@@ -208,12 +214,14 @@ def serve(open_dialog, shutdown, settings, model, audio, mic):
         if not wait_wake(model, mic, threshold, shutdown) or shutdown.is_set():
             break
         session = open_dialog()
+        session.secrets = tuple(settings.values())
         try:
             reason = Conversation(session, settings, shutdown).run(audio, mic, ack)
             if reason in ("silence", "end_dialog") and not shutdown.is_set():
                 play_ack(audio, goodbye)
         except Exception as exc:
             # API errors can include the server's response body. Never publish or log it.
+            session.trace("Завершение | " + explain(exc))
             code = type(exc).__name__
             print(f"[ERROR] Диалог прерван ({code}).")
             session.finish("error", code)

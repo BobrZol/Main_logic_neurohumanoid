@@ -55,12 +55,16 @@ def connect_live(host, port, auth, api_key, instructions=LIVE_PROMPT, history=No
     """Return a started, authenticated Live socket. Caller owns its lifetime."""
     if not host or not port or not api_key or '\r' in api_key or '\n' in api_key:
         raise ValueError("Нужны адрес и порт прокси и действительный ключ API")
-    ws = websocket.create_connection(
-        URL, timeout=15, header={"Authorization": "Bearer " + api_key},
-        http_proxy_host=host, http_proxy_port=port, http_proxy_auth=auth,
-        proxy_type="http", http_no_proxy=["localhost"], redirect_limit=0,
-        suppress_origin=True,
-    )
+    try:
+        ws = websocket.create_connection(
+            URL, timeout=15, header={"Authorization": "Bearer " + api_key},
+            http_proxy_host=host, http_proxy_port=port, http_proxy_auth=auth,
+            proxy_type="http", http_no_proxy=["localhost"], redirect_limit=0,
+            suppress_origin=True,
+        )
+    except Exception as exc:
+        exc.live_stage = "прокси / TLS / открытие WebSocket"
+        raise
     try:
         if stop is not None and stop.is_set():
             raise InterruptedError("Диалог уже завершён")
@@ -79,7 +83,8 @@ def connect_live(host, port, auth, api_key, instructions=LIVE_PROMPT, history=No
             raise RuntimeError("Сервер подтвердил другую модель")
         ws.settimeout(None)
         return ws
-    except BaseException:
+    except BaseException as exc:
+        exc.live_stage = "запуск сеанса Live / ожидание session.started"
         ws.close(timeout=1)
         raise
 

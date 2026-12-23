@@ -1,4 +1,4 @@
-"""Лабораторный прогон с камерой, голосом по запросу и имитацией приводов."""
+"""Лабораторный прогон с камерой, голосом по запросу и реальными приводами."""
 import os
 from pathlib import Path
 
@@ -15,10 +15,11 @@ def generate_launch_description() -> LaunchDescription:
     """
     Вход: нет.
     Выход: LaunchDescription — состав лабораторного стенда.
-    Запускает трекер в режиме наблюдения, а рукопожатие в MuJoCo.
+    Включает управление ногами и рукой после явного выбора real=true.
     """
     models = Path.home() / '.local/share/g1-face-rec/models'
     return LaunchDescription([
+        DeclareLaunchArgument('real', choices=['true'], description='Физические движения G1'),
         DeclareLaunchArgument('voice', default_value='false', description='Микрофон и Live API'),
         DeclareLaunchArgument('camera', default_value='true', description='Запустить фронтальную камеру'),
         IncludeLaunchDescription(
@@ -31,10 +32,10 @@ def generate_launch_description() -> LaunchDescription:
                 'faces_db_path': os.getenv('G1_FACES_DB', ''),
             }.items()),
         Node(package='loco_tracker', executable='loco_tracker', output='screen',
-             parameters=[{'shadow': True, 'use_waist': False}],
+             parameters=[{'shadow': False, 'use_waist': False, 'legs_enabled': True}],
              remappings=[('loco/target', 'cv/rector_pos')]),
         Node(package='handshake_node', executable='arm_control', output='screen',
-             parameters=[{'dry_run': True, 'standalone': False}]),
+             parameters=[{'dry_run': False, 'standalone': False}]),
         Node(package='main_logic', executable='main_logic', output='screen'),
         IncludeLaunchDescription(
             PythonLaunchDescriptionSource([FindPackageShare('g1_voice_dialog'), '/launch/voice_dialog.launch.py']),
