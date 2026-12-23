@@ -1,3 +1,16 @@
-[submodule "external/neurohumanoid_ROS"]
-	path = external/neurohumanoid_ROS
-	url = https://github.com/AlexArutiunian/neurohumanoid_ROS.git
+[submodule "external/handshake_node"]
+	path = external/handshake_node
+	url = https://github.com/brodayagabro/handshake_node.git
+	branch = main
+[submodule "external/face_rec"]
+	path = external/face_rec
+	url = https://github.com/Mikhail-Lashin/face_rec.git
+	branch = main
+[submodule "external/g1_palm_detector"]
+	path = external/g1_palm_detector
+	url = https://github.com/brodayagabro/g1_palm_detector.git
+	branch = ros_node
+[submodule "external/mipt-unitree-tracking"]
+	path = external/mipt-unitree-tracking
+	url = https://github.com/Nepike/mipt-unitree-tracking.git
+	branch = main
