@@ -1,0 +1,25 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>g1_camera_drivers</name>
+  <version>0.1.0</version>
+  <description>Shared WebCamera stream and RealSense launch files for G1.</description>
+  <maintainer email="unitree@localhost.localdomain">G1 maintainers</maintainer>
+  <license>Unspecified</license>
+  <buildtool_depend>ament_python</buildtool_depend>
+  <exec_depend>rclpy</exec_depend>
+  <exec_depend>rcl_interfaces</exec_depend>
+  <exec_depend>sensor_msgs</exec_depend>
+  <exec_depend>std_msgs</exec_depend>
+  <exec_depend>launch</exec_depend>
+  <exec_depend>launch_ros</exec_depend>
+  <exec_depend>ros2launch</exec_depend>
+  <exec_depend>ament_index_python</exec_depend>
+  <exec_depend>realsense2_camera</exec_depend>
+  <exec_depend>compressed_image_transport</exec_depend>
+  <exec_depend>ffmpeg</exec_depend>
+  <exec_depend>psmisc</exec_depend>
+  <test_depend>python3-pytest</test_depend>
+  <test_depend>python3-pil</test_depend>
+  <test_depend>tf2_msgs</test_depend>
+  <export><build_type>ament_python</build_type></export>
+</package>
